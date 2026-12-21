@@ -76,8 +76,9 @@ if (CurrentPhase == "AlarmOn")
                 if (!Autoblock)
                 {
                     simple_sound(sfxBlock, Frame * Direction, -20, false);
-                    reverb_sound(SOUND_Blocked, Frame * Direction, -20);
                 }
+                
+                reverb_sound(SOUND_Blocked, Frame * Direction * 0.8, -20, false, 0.5);
                 
                 
                 if (IsTired) // Stop running if it was the last knock
@@ -182,8 +183,10 @@ if (CurrentPhase == "AlarmOn")
         
         if (StepTimer <= 0) 
         {
-            simple_sound(SOUND_Step, Frame * Direction * 3, -200, false, 0.3, 0, 1.05);
+            var Pitch = (StepCounter % 2 == 0) ? 1.25 : 1.2
+            simple_sound(SOUND_Step, Frame * Direction * 3.5, -200, false, 0.45, 0, Pitch);
             StepTimer += 180;
+            StepCounter++;
         }
     }
 }

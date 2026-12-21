@@ -14,6 +14,7 @@ Delay = 0;
 AlarmDelay = BaseAlarmDelay;
 
 StepTimer = 80;
+StepCounter = 0;
 
 AlarmOn = false;
 IsTired = false;
@@ -62,8 +63,8 @@ SPRITE_Head = skin_sprite(#s("MushroomMonster_Head"), ID, "sprite_01.png");
 SPRITE_Jaw = skin_sprite(#s("MushroomMonster_Jaw"), ID, "sprite_02.png");
 SPRITE_Torso = skin_sprite(#s("MushroomMonster_Torso"), ID, "sprite_03.png");
 SPRITE_Arm = skin_sprite(#s("MushroomMonster_Arm"), ID, "sprite_04.png");
-SOUND_Step = skin_sound(sfxMetalFootstep, ID, "sq_step");
-SOUND_Blocked = skin_sound(sfxWitheredFreddyBlocked, ID, "sq_blocked");
+SOUND_Step = skin_sound(#sfx("MushroomStep"), ID, "sq_step");
+SOUND_Blocked = skin_sound(#sfx("MushroomBlocked"), ID, "sq_blocked");
 
 // Minion
 SPRITE_MinionWalker = skin_sprite(#s("MinionWalker"), ID, get_sprite_filenames(5, 9));
