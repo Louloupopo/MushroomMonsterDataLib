@@ -1,37 +1,50 @@
-// Texture packer by Samuel Roy
-// Uses code from https://github.com/mfascia/TexturePacker
-// Modified by NERS for UMP usage
-
-// Modified by SpaD_Overolls for use with UMP for Frickbear's 3
 #load "ImportGraphicsFB3CMTOriginManagement.csx"
+#load "ump.csx"
+#load "loader.csx"
 
 using System;
 using System.IO;
 using System.Collections;
 using System.Collections.Generic;
-using System.Text.Json;
 using System.Linq;
 using System.Text;
-using UndertaleModLib.Util;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using G3MLib.DataFile;
+using G3MLib.DataFile.Models;
+using G3MLib.DataFile.Util;
 using ImageMagick;
 
 EnsureDataLoaded();
 
-static List<MagickImage> imagesToCleanup = new();
-bool importAsSprite = true;
 Regex sprFrameRegex = new(@"^(.+?)(?:_(\d+))$", RegexOptions.Compiled);
+
+string scriptPath = Path.Combine(Path.GetDirectoryName(ScriptPath), "..");
+string jsonPath = Path.Combine(scriptPath, "datalib.json");
+
+DataLibMod mod;
+if (File.Exists(jsonPath))
+    mod = JsonSerializer.Deserialize<DataLibMod>(File.ReadAllText(jsonPath));
+else
+    mod = new();
+
+mod.key = Regex.Replace(mod.key ?? "", "[^a-zA-Z0-9]", "").ToUpperInvariant();
+
 string importFolder = CheckValidity();
 var spriteOrigins = LoadAllOrigins(importFolder);
 
+static List<MagickImage> imagesToCleanup = new();
 bool noMasksForBasicRectangles = Data.IsVersionAtLeast(2022, 9);
 
-bool applyTextureGroups = Environment.GetEnvironmentVariable("DATALIB_EMBED_SPRITES") == "False";
-string defaultOriginPreset = Environment.GetEnvironmentVariable("DATALIB_DEFAULT_ORIGIN_PRESET") ?? "topleft";
-string modKey = Environment.GetEnvironmentVariable("DATALIB_MOD_KEY") ?? "";
+string defaultOriginPreset = mod.default_sprite_origin;
+string modKey = mod.key;
+
+bool applyTextureGroups = true;
+
+string packDir = Path.Combine(scriptPath, "Packager");
 
 try
 {
-    string packDir = Path.Combine(ExePath, "Packager");
     Directory.CreateDirectory(packDir);
 
     string sourcePath = importFolder;
@@ -48,7 +61,7 @@ try
     int lastTextPageItem = Data.TexturePageItems.Count - 1;
 
     bool bboxMasks = Data.IsVersionAtLeast(2024, 6);
-    Dictionary<UndertaleSprite, Node> maskNodes = new();
+    Dictionary<GameMakerSprite, Node> maskNodes = new();
 
     string prefix = outName.Replace(Path.GetExtension(outName), "");
     int atlasCount = 0;
@@ -58,8 +71,8 @@ try
         using MagickImage atlasImage = TextureWorker.ReadBGRAImageFromFile(atlasName);
         IPixelCollection<byte> atlasPixels = atlasImage.GetPixels();
 
-        UndertaleEmbeddedTexture texture = new();
-        texture.Name = new UndertaleString($"Texture {++lastTextPage}");
+        GameMakerEmbeddedTexture texture = new();
+        texture.Name = new GameMakerString($"Texture {++lastTextPage}");
         texture.TextureData.Image = GMImage.FromMagickImage(atlasImage).ConvertToPng();
         Data.EmbeddedTextures.Add(texture);
         
@@ -74,13 +87,13 @@ try
         //
         //                                                 :kanaglad:
         //                                                        - Spa
-        UndertaleTextureGroupInfo targetTexGroup = null;
+        GameMakerTextureGroupInfo targetTexGroup = null;
         if (applyTextureGroups && !string.IsNullOrEmpty(atlas.TextureGroup))
         {
             targetTexGroup = Data.TextureGroupInfo?.ByName(atlas.TextureGroup);
             if (targetTexGroup != null && !targetTexGroup.TexturePages.Any(x => x.Resource == texture))
             {
-                targetTexGroup.TexturePages.Add(new UndertaleResourceById<UndertaleEmbeddedTexture, UndertaleChunkTXTR>(texture));
+                targetTexGroup.TexturePages.Add(new GameMakerResourceById<GameMakerEmbeddedTexture, GameMakerChunkTXTR>(texture));
             }
         }
         
@@ -88,8 +101,8 @@ try
         {
             if (n.Texture != null)
             {
-                UndertaleTexturePageItem texturePageItem = new();
-                texturePageItem.Name = new UndertaleString($"PageItem {++lastTextPageItem}");
+                GameMakerTexturePageItem texturePageItem = new();
+                texturePageItem.Name = new GameMakerString($"PageItem {++lastTextPageItem}");
                 texturePageItem.SourceX = (ushort)n.Bounds.X;
                 texturePageItem.SourceY = (ushort)n.Bounds.Y;
                 texturePageItem.SourceWidth = (ushort)n.Bounds.Width;
@@ -155,14 +168,14 @@ try
                         continue;
                     }
 
-                    UndertaleSprite.TextureEntry texentry = new();
+                    GameMakerSprite.TextureEntry texentry = new();
                     texentry.Texture = texturePageItem;
 
-                    UndertaleSprite sprite = Data.Sprites.ByName(spriteName);
+                    GameMakerSprite sprite = Data.Sprites.ByName(spriteName);
                     if (sprite is null)
                     {
-                        UndertaleString spriteUTString = Data.Strings.MakeString(spriteName);
-                        UndertaleSprite newSprite = new();
+                        GameMakerString spriteUTString = Data.Strings.MakeString(spriteName);
+                        GameMakerSprite newSprite = new();
                         newSprite.Name = spriteUTString;
                         newSprite.Width = (uint)n.Texture.BoundingWidth;
                         newSprite.Height = (uint)n.Texture.BoundingHeight;
@@ -218,7 +231,7 @@ try
                         }
 
                         if (!noMasksForBasicRectangles ||
-                            newSprite.SepMasks is not (UndertaleSprite.SepMaskType.AxisAlignedRect or UndertaleSprite.SepMaskType.RotatedRect))
+                            newSprite.SepMasks is not (GameMakerSprite.SepMaskType.AxisAlignedRect or GameMakerSprite.SepMaskType.RotatedRect))
                         {
                             maskNodes.Add(newSprite, n);
                         }
@@ -229,7 +242,7 @@ try
                         // texture groups
                         if (targetTexGroup != null && !targetTexGroup.Sprites.Any(x => x.Resource == newSprite))
                         {
-                            targetTexGroup.Sprites.Add(new UndertaleResourceById<UndertaleSprite, UndertaleChunkSPRT>(newSprite));
+                            targetTexGroup.Sprites.Add(new GameMakerResourceById<GameMakerSprite, GameMakerChunkSPRT>(newSprite));
                         }
                         
                         continue;
@@ -238,7 +251,7 @@ try
                     // update sprite's texture group if its not a new sprite
                     if (targetTexGroup != null && !targetTexGroup.Sprites.Any(x => x.Resource == sprite))
                     {
-                        targetTexGroup.Sprites.Add(new UndertaleResourceById<UndertaleSprite, UndertaleChunkSPRT>(sprite));
+                        targetTexGroup.Sprites.Add(new GameMakerResourceById<GameMakerSprite, GameMakerChunkSPRT>(sprite));
                     }
                     
                     if (frame > sprite.Textures.Count - 1)
@@ -296,11 +309,11 @@ try
                     }
 
                     if (!noMasksForBasicRectangles || 
-                        sprite.SepMasks is not (UndertaleSprite.SepMaskType.AxisAlignedRect or UndertaleSprite.SepMaskType.RotatedRect) || 
+                        sprite.SepMasks is not (GameMakerSprite.SepMaskType.AxisAlignedRect or GameMakerSprite.SepMaskType.RotatedRect) || 
                         sprite.CollisionMasks.Count > 0)
                     {
                         if ((bboxMasks && grewBoundingBox) || 
-                            (sprite.SepMasks is UndertaleSprite.SepMaskType.Precise && sprite.CollisionMasks.Count == 0) || 
+                            (sprite.SepMasks is GameMakerSprite.SepMaskType.Precise && sprite.CollisionMasks.Count == 0) || 
                             (!bboxMasks && changedSpriteDimensions))
                         {
                             maskNodes[sprite] = n;
@@ -310,7 +323,7 @@ try
             }
         }
 
-        foreach ((UndertaleSprite maskSpr, Node maskNode) in maskNodes)
+        foreach ((GameMakerSprite maskSpr, Node maskNode) in maskNodes)
         {
             maskSpr.CollisionMasks.Clear();
             maskSpr.CollisionMasks.Add(maskSpr.NewMaskEntry(Data));
@@ -359,6 +372,9 @@ finally
     {
         img.Dispose();
     }
+    
+    if (Directory.Exists(packDir))
+        Directory.Delete(packDir, true);
 }
 
 public class TextureInfo
@@ -782,7 +798,7 @@ public class Packer
 
 string CheckValidity()
 {
-    string importFolder = Path.GetDirectoryName(ScriptPath);
+    string importFolder = Path.Combine(scriptPath, "assets", "Sprites");
 
     bool hadMessage = false;
     string currSpriteName = null;
@@ -846,3 +862,4 @@ string CheckValidity()
     }
     return importFolder;
 }
+
